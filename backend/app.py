@@ -8,9 +8,9 @@ from flask import Flask, abort, jsonify, request, render_template
 from werkzeug.exceptions import HTTPException
 from config import PROJECT_ROOT
 try:
-    from .database import init_app
+    from .database import authenticated, init_app
 except ImportError:
-    from database import init_app
+    from database import authenticated, init_app
 
 
 AGROIA_CONTEXT = (PROJECT_ROOT / "backend" / "agroia.txt").read_text(encoding="utf-8")
@@ -43,6 +43,7 @@ def health():
 
 
 @app.post("/api/chat")
+@authenticated
 def chat():
     """Envia a conversa ao Groq, mantendo a chave no servidor."""
     payload = request.get_json()
