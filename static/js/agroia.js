@@ -11,6 +11,8 @@
   const clear = document.getElementById('agroiaClear');
   let history = [];
   let pending = false;
+  let activeController = null;
+  let generation = 0;
 
   function addMessage(text, role) {
     const message = document.createElement('p');
@@ -21,6 +23,7 @@
     return message;
   }
   function show(open) {
+    if (toggle.hidden) return;
     panel.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));
     (open ? input : toggle).focus();
@@ -37,8 +40,21 @@
     addMessage('Sou a LiaIA. Como posso ajudar com o AgroÁgua ou sua irrigação?', 'model');
     input.focus();
   });
+  window.addEventListener('agroia:locked', () => {
+    generation++;
+    activeController?.abort();
+    activeController = null;
+    history = [];
+    log.replaceChildren();
+    addMessage('Sou a LiaIA. Como posso ajudar com o AgroÁgua ou sua irrigação?', 'model');
+    input.value = '';
+    status.textContent = '';
+    panel.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+  });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (toggle.hidden) return;
     const message = input.value.trim();
     if (!message || pending) return;
     if (location.protocol === 'file:') {
@@ -52,6 +68,8 @@
     input.value = '';
     status.textContent = 'LiaIA está preparando a resposta…';
     const controller = new AbortController();
+    activeController = controller;
+    const requestGeneration = generation;
     const timeout = setTimeout(() => controller.abort(), 55000);
     try {
       const response = await fetch('/api/chat', {
@@ -62,17 +80,20 @@
         throw new Error('Abra o aplicativo pelo iniciar-servidor.bat para usar a LiaIA.');
       }
       const data = await response.json();
+      if (requestGeneration !== generation) return;
       if (!response.ok) throw new Error(data.error || 'Não foi possível obter uma resposta.');
       if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('A resposta veio vazia. Tente novamente.');
       addMessage(data.reply, 'model');
       history = [...history, {role: 'user', text: message}, {role: 'model', text: data.reply}].slice(-6);
       status.textContent = '';
     } catch (error) {
+      if (requestGeneration !== generation) return;
       bubble.remove();
       input.value = message;
       status.textContent = error.name === 'AbortError' ? 'A resposta demorou demais. Tente novamente.' : error.message;
     } finally {
       clearTimeout(timeout);
+      if (activeController === controller) activeController = null;
       pending = false;
       send.disabled = clear.disabled = false;
       input.readOnly = false;
