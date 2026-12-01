@@ -376,6 +376,8 @@ function renderAuthScreen() {
   $('#app').classList.toggle('auth-locked', locked);
   $('#app').setAttribute('aria-hidden', locked ? 'true' : 'false');
   $('#authScreen').hidden = !locked;
+  $('#agroiaToggle').hidden = locked;
+  if (locked) window.dispatchEvent(new Event('agroia:locked'));
   $('#adminNavGroup').hidden = authSession?.role !== 'admin';
   if (locked) renderAuthAccounts();
 }
