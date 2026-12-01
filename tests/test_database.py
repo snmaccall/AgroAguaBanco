@@ -26,6 +26,29 @@ class DatabaseContractTests(TestCase):
         self.assertEqual(self.client.get("/api/areas").status_code, 401)
         self.assertEqual(self.client.post("/api/areas", json=VALID, headers=HEADERS).status_code, 401)
 
+    @patch("backend.app.requests.post")
+    def test_chat_requires_server_session(self, groq_post):
+        response = self.client.post("/api/chat", json={"message": "oi"})
+        self.assertEqual(response.status_code, 401)
+        self.sign_in()
+        self.assertEqual(self.client.post("/api/auth/logout", headers=HEADERS).status_code, 204)
+        response = self.client.post("/api/chat", json={"message": "oi"})
+        self.assertEqual(response.status_code, 401)
+        groq_post.assert_not_called()
+
+    @patch("backend.app.requests.post")
+    def test_chat_works_with_server_session(self, groq_post):
+        self.sign_in()
+        groq_post.return_value.status_code = 200
+        groq_post.return_value.json.return_value = {
+            "choices": [{"message": {"content": "Olá!"}}]
+        }
+        with patch.dict("os.environ", {"GROQ_API_KEY": "test-key"}):
+            response = self.client.post("/api/chat", json={"message": "oi"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json, {"reply": "Olá!"})
+        groq_post.assert_called_once()
+
     def test_rejects_cross_site_write(self):
         self.sign_in()
         self.assertEqual(self.client.post("/api/areas", json=VALID).status_code, 403)
